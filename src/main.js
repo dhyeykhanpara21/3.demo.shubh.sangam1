@@ -4,7 +4,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-import { ROOM_PRESETS, VR_TELEPORT_SPOTS } from './presets.js';
+import {
+  BUILDING_PRESETS,
+  BUILDING_FOCUS_FLOOR,
+  ROOM_PRESETS,
+  ALL_PRESETS,
+  VR_TELEPORT_SPOTS
+} from './presets.js';
 import { createLightingRig } from './lighting.js';
 import { createRoomLabels } from './labels.js';
 import { VRManager } from './vrManager.js';
@@ -19,7 +25,7 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.93;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.localClippingEnabled = true;
@@ -29,7 +35,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.42;
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.06, 100);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 260);
 const cameraRig = new THREE.Group();
 cameraRig.name = 'CameraRig';
 cameraRig.add(camera);
@@ -38,14 +44,14 @@ scene.add(cameraRig);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
-controls.maxDistance = 36;
+controls.maxDistance = 140;
 controls.minDistance = 0.35;
 
 const lighting = createLightingRig(scene, renderer);
 const roomLabels = createRoomLabels();
 scene.add(roomLabels);
 
-// Section Cutaway Plane (3.2m = full height / unclipped)
+// Section Cutaway Plane (for apartment model; 3.2m = full height / unclipped)
 const cutawayPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10);
 
 const CEILING_NODE_NAMES = new Set([
@@ -62,10 +68,6 @@ const POSTER_NODE_NAMES = new Set([
   'Component_11845731'
 ]);
 
-/**
- * Corrects inverted UV coordinates on wall posters (vertical flip) and TV screens (180° rotation)
- * so all artwork and screens appear upright and unmirrored.
- */
 function flipGeometryUVs(geometry, flipU, flipV) {
   const uv = geometry?.attributes?.uv;
   if (!uv) return;
@@ -91,28 +93,66 @@ function flipGeometryUVs(geometry, flipU, flipV) {
 }
 
 const interactive = {
-  modelRoot: null,
+  buildingRoot: null,
+  buildingMaterials: [],
+  apartmentRoot: null,
+  apartmentMaterials: [],
   ceilingNodes: [],
   fanPivots: [],
   doorPivots: []
 };
 
+// Highlight band on Floor 6 of the tower (for the video-style floor callout)
+const floorHighlightGroup = new THREE.Group();
+const bandGeo = new THREE.BoxGeometry(28.4, 2.7, 39.6);
+const bandMat = new THREE.MeshBasicMaterial({
+  color: 0xf59e0b,
+  transparent: true,
+  opacity: 0.16,
+  depthWrite: false
+});
+const bandMesh = new THREE.Mesh(bandGeo, bandMat);
+bandMesh.position.set(0.4, BUILDING_FOCUS_FLOOR.floorBandY, -0.15);
+floorHighlightGroup.add(bandMesh);
+
+const bandEdges = new THREE.EdgesGeometry(bandGeo);
+const bandLine = new THREE.LineSegments(
+  bandEdges,
+  new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72 })
+);
+bandLine.position.copy(bandMesh.position);
+floorHighlightGroup.add(bandLine);
+scene.add(floorHighlightGroup);
+
 // State
-let activePreset = 'living';
+let activeMode = 'building'; // 'building' | 'apartment'
+let activePreset = 'buildingHero';
 let fanOn = true;
 let ceilingShown = true;
 let doorsOpen = false;
 let labelsShown = false;
 let autoRotate = false;
 let walkMode = false;
-let autoTour = false;
-let tourIndex = 0;
-let tourTimer = 0;
 let transition = null;
+let sequenceAnim = null; // Multi-stage Building <-> Apartment zoom + cross-dissolve
+let storyPlaying = false;
+let storyStageIndex = 0;
+let storyStageTimer = 0;
 const keysPressed = new Set();
 const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-const TOUR_SEQUENCE = ['living', 'dining', 'kitchen', 'bedroom1', 'bedroom2', 'bedroom3', 'balcony', 'dollhouse'];
+const STORY_SEQUENCE = [
+  { type: 'preset', id: 'buildingHero', label: '🏢 SHUBH SANGAM - 2 Exterior', wait: 2.2 },
+  { type: 'enterFlat', label: '✨ Zooming into Floor 6 · Residence 2A', wait: 2.6 },
+  { type: 'preset', id: 'living', label: '🛋️ Living Room & Pooja Mandir', wait: 3.4 },
+  { type: 'preset', id: 'dining', label: '🍽️ Dining & Balcony', wait: 3.0 },
+  { type: 'preset', id: 'kitchen', label: '🍳 Modular Kitchen', wait: 3.0 },
+  { type: 'preset', id: 'bedroom1', label: '🛏️ Master Bedroom', wait: 3.0 },
+  { type: 'preset', id: 'bedroom2', label: '🛌 Bedroom 2', wait: 2.8 },
+  { type: 'preset', id: 'bedroom3', label: '🪴 Guest Lounge', wait: 2.8 },
+  { type: 'preset', id: 'dollhouse', label: '🏠 Full 3D Cutaway Plan', wait: 2.6 },
+  { type: 'exitFlat', label: '🏢 Returning to SHUBH SANGAM - 2 Tower', wait: 2.6 }
+];
 
 // Toast Notification Helper
 let toastTimeout = null;
@@ -124,14 +164,63 @@ function showToast(msg, duration = 3200) {
   toastTimeout = setTimeout(() => el.classList.remove('visible'), duration);
 }
 
-// VR Manager (WebXR + VR 360° + VR Cardboard Stereo)
+function cacheGroupMaterials(root, targetArray) {
+  targetArray.length = 0;
+  const seen = new Set();
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      m.userData.origTransparent = m.transparent;
+      m.userData.origOpacity = m.opacity;
+      targetArray.push(m);
+    }
+  });
+}
+
+function setGroupOpacity(materials, factor) {
+  const clamped = THREE.MathUtils.clamp(factor, 0, 1);
+  for (const m of materials) {
+    const origT = m.userData.origTransparent ?? false;
+    const origO = m.userData.origOpacity ?? 1;
+    m.transparent = origT || clamped < 0.99;
+    m.opacity = origO * clamped;
+  }
+}
+
+function setActiveSceneMode(mode) {
+  activeMode = mode;
+  const isBldg = mode === 'building';
+  if (interactive.buildingRoot) {
+    interactive.buildingRoot.visible = isBldg;
+    setGroupOpacity(interactive.buildingMaterials, 1);
+  }
+  if (interactive.apartmentRoot) {
+    interactive.apartmentRoot.visible = !isBldg;
+    setGroupOpacity(interactive.apartmentMaterials, 1);
+  }
+  floorHighlightGroup.visible = isBldg;
+  roomLabels.visible = !isBldg && labelsShown;
+  lighting.setSceneScale(mode);
+
+  controls.maxDistance = isBldg ? 140 : 36;
+  controls.minDistance = isBldg ? 4.0 : 0.35;
+
+  document.getElementById('btnModeBuilding').classList.toggle('active', isBldg);
+  document.getElementById('btnModeFlat').classList.toggle('active', !isBldg);
+  rebuildBottomBar();
+}
+
+// VR Manager (runs inside apartment mode)
 const vrManager = new VRManager({
   scene,
   camera,
   renderer,
   controls,
   cameraRig,
-  getModelRoot: () => interactive.modelRoot,
+  getModelRoot: () => interactive.apartmentRoot,
   onModeChange: (mode) => {
     const isPreviewVR = mode === 'vr360' || mode === 'vrStereo';
     document.getElementById('btnVR360').classList.toggle('active', mode === 'vr360');
@@ -140,15 +229,19 @@ const vrManager = new VRManager({
     document.getElementById('vrBar').classList.toggle('visible', isPreviewVR);
 
     if (mode !== 'none') {
+      stopStoryTour();
+      if (activeMode !== 'apartment') {
+        setActiveSceneMode('apartment');
+      }
       walkMode = false;
-      autoTour = false;
       document.getElementById('btnWalk').classList.remove('active');
-      document.getElementById('btnTour').classList.remove('active');
       setCeilingVisibility(true);
     }
 
     const hintMap = {
-      none: 'Drag to orbit · Scroll to zoom · Right-drag to pan',
+      none: activeMode === 'building'
+        ? 'Drag to orbit · Scroll to zoom · Tap Residence 2A pin to enter'
+        : 'Drag to orbit · Scroll to zoom · Right-drag to pan',
       vr360: 'VR 360°: Drag to look around · WASD to walk · Click gold pads to teleport',
       vrStereo: 'VR Split (Cardboard): Side-by-side stereo · Drag/Gyro to look · Click pads to teleport',
       webxr: 'WebXR Active: Point controller at floor or room pads and pull trigger to teleport'
@@ -186,7 +279,7 @@ function updateActiveRoomHighlight(id) {
   document.querySelectorAll('.room-card').forEach((c) => {
     c.classList.toggle('active', c.dataset.preset === id);
   });
-  const preset = ROOM_PRESETS[id];
+  const preset = ALL_PRESETS[id];
   const mobileLabel = document.getElementById('mobileActiveViewLabel');
   if (preset && mobileLabel) {
     mobileLabel.textContent = `Views: ${preset.label}`;
@@ -212,17 +305,15 @@ function setMobileMenuOpen(open) {
 const isMobileViewport = () => window.innerWidth <= 920;
 
 function applyPreset(name, { snap = false } = {}) {
-  const p = ROOM_PRESETS[name];
+  const p = ALL_PRESETS[name];
   if (!p) return;
-  activePreset = name;
 
-  // If in VR Preview / WebXR, teleport to that room instead of switching out of VR
-  if (vrManager.vrMode !== 'none') {
+  if (vrManager.vrMode !== 'none' && p.mode === 'apartment') {
     const spot = VR_TELEPORT_SPOTS.find((s) => s.id === name) || {
       id: name,
       label: p.shortName,
-      x: p.vrSpot[0],
-      z: p.vrSpot[2],
+      x: (p.vrSpot && p.vrSpot[0]) || 0,
+      z: (p.vrSpot && p.vrSpot[2]) || -2,
       lookX: p.target[0],
       lookZ: p.target[2]
     };
@@ -231,20 +322,39 @@ function applyPreset(name, { snap = false } = {}) {
     return;
   }
 
+  if (p.mode !== activeMode) {
+    if (snap) {
+      setActiveSceneMode(p.mode);
+    } else if (p.mode === 'apartment') {
+      startEnterApartmentAnimation(name);
+      return;
+    } else {
+      startExitApartmentAnimation(name);
+      return;
+    }
+  }
+
+  activePreset = name;
   walkMode = false;
   controls.enabled = true;
   if (document.pointerLockElement === renderer.domElement) {
     document.exitPointerLock?.();
   }
   document.getElementById('btnWalk').classList.remove('active');
-  document.getElementById('modeHint').textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan';
+  document.getElementById('modeHint').textContent =
+    activeMode === 'building'
+      ? 'Drag to orbit · Scroll to zoom · Tap Residence 2A pin to enter'
+      : 'Drag to orbit · Scroll to zoom · Right-drag to pan';
 
-  setCeilingVisibility(p.ceiling);
-  camera.fov = p.fov || 58;
+  if (p.mode === 'apartment' && p.ceiling !== undefined) {
+    setCeilingVisibility(p.ceiling);
+  }
+  camera.fov = p.fov || 54;
   camera.updateProjectionMatrix();
 
   if (snap) {
     transition = null;
+    sequenceAnim = null;
     camera.position.set(...p.pos);
     controls.target.set(...p.target);
     controls.update();
@@ -254,6 +364,8 @@ function applyPreset(name, { snap = false } = {}) {
       endPos: new THREE.Vector3(...p.pos),
       startTarget: controls.target.clone(),
       endTarget: new THREE.Vector3(...p.target),
+      startFov: camera.fov,
+      endFov: p.fov || 54,
       t: 0
     };
   }
@@ -261,24 +373,160 @@ function applyPreset(name, { snap = false } = {}) {
   updateActiveRoomHighlight(name);
 }
 
-// Build Bottom Camera Bar, Right Room Navigator, and VR Teleport Buttons
-function buildUILists() {
-  const cameraBar = document.getElementById('cameraBar');
-  const roomList = document.getElementById('roomList');
-  const vrTeleportButtons = document.getElementById('vrTeleportButtons');
+/**
+ * Video-style cinematic zoom from the Building Exterior into Floor 6 -> Dollhouse Cutaway.
+ */
+function startEnterApartmentAnimation(targetPresetId = 'dollhouse') {
+  if (!interactive.apartmentRoot) {
+    showToast('Apartment model is still loading…');
+    return;
+  }
+  if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
+  walkMode = false;
+  controls.enabled = true;
+  transition = null;
 
-  Object.values(ROOM_PRESETS).forEach((p) => {
+  const targetPreset = ROOM_PRESETS[targetPresetId] || ROOM_PRESETS.dollhouse;
+  activePreset = targetPreset.id;
+
+  // Ensure both models can cross-dissolve during transition
+  if (interactive.buildingRoot) interactive.buildingRoot.visible = true;
+  interactive.apartmentRoot.visible = true;
+  setGroupOpacity(interactive.apartmentMaterials, 0);
+  setCeilingVisibility(targetPreset.ceiling);
+
+  sequenceAnim = {
+    direction: 'enter',
+    t: 0,
+    duration: 2.35,
+    startPos: camera.position.clone(),
+    startTarget: controls.target.clone(),
+    startFov: camera.fov,
+    midPos: new THREE.Vector3(...BUILDING_FOCUS_FLOOR.zoomPos),
+    midTarget: new THREE.Vector3(...BUILDING_FOCUS_FLOOR.zoomTarget),
+    endPos: new THREE.Vector3(...targetPreset.pos),
+    endTarget: new THREE.Vector3(...targetPreset.target),
+    endFov: targetPreset.fov || 50,
+    targetPresetId: targetPreset.id
+  };
+}
+
+/**
+ * Reverse cinematic transition from Apartment Interior/Dollhouse back out to the Tower Exterior.
+ */
+function startExitApartmentAnimation(targetBuildingId = 'buildingHero') {
+  if (!interactive.buildingRoot) {
+    setActiveSceneMode('building');
+    applyPreset(targetBuildingId, { snap: true });
+    return;
+  }
+  if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
+  walkMode = false;
+  controls.enabled = true;
+  transition = null;
+
+  const bldgPreset = BUILDING_PRESETS[targetBuildingId] || BUILDING_PRESETS.buildingHero;
+  activePreset = bldgPreset.id;
+
+  interactive.buildingRoot.visible = true;
+  setGroupOpacity(interactive.buildingMaterials, 0);
+  if (interactive.apartmentRoot) interactive.apartmentRoot.visible = true;
+
+  sequenceAnim = {
+    direction: 'exit',
+    t: 0,
+    duration: 2.25,
+    startPos: camera.position.clone(),
+    startTarget: controls.target.clone(),
+    startFov: camera.fov,
+    midPos: new THREE.Vector3(...BUILDING_FOCUS_FLOOR.zoomPos),
+    midTarget: new THREE.Vector3(...BUILDING_FOCUS_FLOOR.zoomTarget),
+    endPos: new THREE.Vector3(...bldgPreset.pos),
+    endTarget: new THREE.Vector3(...bldgPreset.target),
+    endFov: bldgPreset.fov || 46,
+    targetPresetId: bldgPreset.id
+  };
+}
+
+function startStoryTour() {
+  if (!interactive.buildingRoot || !interactive.apartmentRoot) {
+    showToast('Wait a moment for 3D models to finish loading…');
+    return;
+  }
+  if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
+  storyPlaying = true;
+  storyStageIndex = 0;
+  storyStageTimer = 0;
+  document.getElementById('btnStoryTour').classList.add('active');
+  document.getElementById('btnStoryTour').textContent = '⏹ Stop Story';
+  document.getElementById('storyBanner').classList.add('visible');
+  runStoryStep(0);
+}
+
+function stopStoryTour() {
+  if (!storyPlaying) return;
+  storyPlaying = false;
+  document.getElementById('btnStoryTour').classList.remove('active');
+  document.getElementById('btnStoryTour').textContent = '🎬 Story Tour';
+  document.getElementById('storyBanner').classList.remove('visible');
+}
+
+function runStoryStep(idx) {
+  const step = STORY_SEQUENCE[idx];
+  if (!step) return;
+  document.getElementById('storyLabel').textContent = step.label;
+  if (step.type === 'preset') {
+    applyPreset(step.id);
+  } else if (step.type === 'enterFlat') {
+    startEnterApartmentAnimation('dollhouse');
+  } else if (step.type === 'exitFlat') {
+    startExitApartmentAnimation('buildingHero');
+  }
+}
+
+function rebuildBottomBar() {
+  const cameraBar = document.getElementById('cameraBar');
+  cameraBar.innerHTML = '';
+
+  const list = activeMode === 'building' ? Object.values(BUILDING_PRESETS) : Object.values(ROOM_PRESETS);
+  for (const p of list) {
     const btn = document.createElement('button');
     btn.dataset.preset = p.id;
     btn.textContent = p.label;
     btn.addEventListener('click', () => {
-      autoTour = false;
-      document.getElementById('btnTour').classList.remove('active');
+      stopStoryTour();
       applyPreset(p.id);
       if (isMobileViewport()) setMobileViewsOpen(false);
     });
     cameraBar.appendChild(btn);
+  }
 
+  const switchBtn = document.createElement('button');
+  switchBtn.className = 'story-btn';
+  if (activeMode === 'building') {
+    switchBtn.textContent = '🏠 Enter Residence 2A →';
+    switchBtn.addEventListener('click', () => {
+      stopStoryTour();
+      startEnterApartmentAnimation('dollhouse');
+      if (isMobileViewport()) setMobileViewsOpen(false);
+    });
+  } else {
+    switchBtn.textContent = '🏢 Back to Tower';
+    switchBtn.addEventListener('click', () => {
+      stopStoryTour();
+      startExitApartmentAnimation('buildingHero');
+      if (isMobileViewport()) setMobileViewsOpen(false);
+    });
+  }
+  cameraBar.appendChild(switchBtn);
+  updateActiveRoomHighlight(activePreset);
+}
+
+function buildNavigatorAndVR() {
+  const roomList = document.getElementById('roomList');
+  const vrTeleportButtons = document.getElementById('vrTeleportButtons');
+
+  Object.values(ALL_PRESETS).forEach((p) => {
     const card = document.createElement('div');
     card.className = 'room-card';
     card.dataset.preset = p.id;
@@ -290,8 +538,7 @@ function buildUILists() {
       </div>
     `;
     card.addEventListener('click', () => {
-      autoTour = false;
-      document.getElementById('btnTour').classList.remove('active');
+      stopStoryTour();
       applyPreset(p.id);
     });
     roomList.appendChild(card);
@@ -305,23 +552,26 @@ function buildUILists() {
   });
 }
 
-buildUILists();
+buildNavigatorAndVR();
+setActiveSceneMode('building');
 
 // Initialize camera from URL query (?view=...)
-const initialView = new URLSearchParams(window.location.search).get('view') || 'living';
-const initKey = ROOM_PRESETS[initialView] ? initialView : 'living';
-applyPreset(initKey, { snap: true });
+const initialView = new URLSearchParams(window.location.search).get('view') || 'buildingHero';
+const initPreset = ALL_PRESETS[initialView] || BUILDING_PRESETS.buildingHero;
+setActiveSceneMode(initPreset.mode);
+applyPreset(initPreset.id, { snap: true });
 
-// Expose helpers for automation/verification
+// Automation/testing helpers
 window.__applyPreset = (name) => applyPreset(name);
 window.__snapPreset = (name) => {
   applyPreset(name, { snap: true });
   vrManager.render();
 };
+window.__enterFlat = () => startEnterApartmentAnimation('dollhouse');
 window.__enterVR360 = () => vrManager.enterPreviewMode('vr360');
 window.__enterVRStereo = () => vrManager.enterPreviewMode('vrStereo');
 
-// Load SHUBH SANGAM1 GLB Model
+// Load BOTH GLBs (Building Exterior + Apartment Interior)
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath(window.__DRACO_PATH__ || '/node_modules/three/examples/jsm/libs/draco/gltf/');
 
@@ -332,11 +582,66 @@ const loadingOverlay = document.getElementById('loadingOverlay');
 const loaderBar = document.getElementById('loaderBar');
 const loaderPct = document.getElementById('loaderPct');
 
+let bldgLoadedBytes = 0;
+let bldgTotalBytes = 2820000;
+let roomLoadedBytes = 0;
+let roomTotalBytes = 10505000;
+let modelsReady = 0;
+
+function updateCombinedProgress() {
+  const loaded = bldgLoadedBytes + roomLoadedBytes;
+  const total = bldgTotalBytes + roomTotalBytes;
+  const pct = Math.min(100, Math.round((loaded / total) * 100));
+  loaderBar.style.width = `${pct}%`;
+  loaderPct.textContent = `${pct}%`;
+}
+
+function checkLoadingComplete() {
+  modelsReady++;
+  if (modelsReady >= 2) {
+    loadingOverlay.classList.add('hidden');
+  }
+}
+
+// 1. Load SHUBH SANGAM - 2 Building Exterior
+gltfLoader.load(
+  '/building_model.glb',
+  (gltf) => {
+    const bldgRoot = gltf.scene;
+    interactive.buildingRoot = bldgRoot;
+    bldgRoot.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && m.transparent) obj.castShadow = false;
+        }
+      }
+    });
+    cacheGroupMaterials(bldgRoot, interactive.buildingMaterials);
+    bldgRoot.visible = activeMode === 'building';
+    scene.add(bldgRoot);
+    checkLoadingComplete();
+  },
+  (xhr) => {
+    bldgLoadedBytes = xhr.loaded;
+    if (xhr.total > 0) bldgTotalBytes = xhr.total;
+    updateCombinedProgress();
+  },
+  (err) => {
+    console.error('Failed to load building_model.glb:', err);
+    checkLoadingComplete();
+  }
+);
+
+// 2. Load SHUBH SANGAM1 Residence 2A Interior
 gltfLoader.load(
   '/room_model.glb',
   (gltf) => {
     const modelRoot = gltf.scene;
-    interactive.modelRoot = modelRoot;
+    interactive.apartmentRoot = modelRoot;
+    modelRoot.visible = activeMode === 'apartment';
     scene.add(modelRoot);
     modelRoot.updateMatrixWorld(true);
     lighting.registerModelMaterials(modelRoot);
@@ -379,6 +684,8 @@ gltfLoader.load(
       }
     });
 
+    cacheGroupMaterials(modelRoot, interactive.apartmentMaterials);
+
     for (const fan of fans) {
       const box = new THREE.Box3().setFromObject(fan);
       if (box.isEmpty()) continue;
@@ -400,18 +707,16 @@ gltfLoader.load(
     }
 
     setCeilingVisibility(ceilingShown);
-    loadingOverlay.classList.add('hidden');
+    checkLoadingComplete();
   },
   (xhr) => {
-    if (xhr.total > 0) {
-      const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
-      loaderBar.style.width = `${pct}%`;
-      loaderPct.textContent = `${pct}%`;
-    }
+    roomLoadedBytes = xhr.loaded;
+    if (xhr.total > 0) roomTotalBytes = xhr.total;
+    updateCombinedProgress();
   },
   (err) => {
     console.error('Failed to load room_model.glb:', err);
-    loaderPct.textContent = 'Error loading 3D model';
+    checkLoadingComplete();
   }
 );
 
@@ -430,7 +735,44 @@ document.getElementById('btnMobileViews').addEventListener('click', () => {
   if (next) setMobileMenuOpen(false);
 });
 
-// Top & Drawer Button Handlers
+// Building Callout Pin & Mode Switchers
+document.getElementById('buildingCallout').addEventListener('click', () => {
+  stopStoryTour();
+  startEnterApartmentAnimation('dollhouse');
+});
+
+document.getElementById('btnModeBuilding').addEventListener('click', () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
+  stopStoryTour();
+  if (activeMode !== 'building') {
+    startExitApartmentAnimation('buildingHero');
+  } else {
+    applyPreset('buildingHero');
+  }
+});
+
+document.getElementById('btnModeFlat').addEventListener('click', () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
+  stopStoryTour();
+  if (activeMode !== 'apartment') {
+    startEnterApartmentAnimation('dollhouse');
+  } else {
+    applyPreset('dollhouse');
+  }
+});
+
+document.getElementById('btnStoryTour').addEventListener('click', () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
+  if (storyPlaying) {
+    stopStoryTour();
+  } else {
+    startStoryTour();
+  }
+});
+
+document.getElementById('btnStopStory').addEventListener('click', stopStoryTour);
+
+// VR & Walk Handlers
 document.getElementById('btnWebXR').addEventListener('click', async () => {
   if (isMobileViewport()) setMobileMenuOpen(false);
   const res = await vrManager.toggleWebXR();
@@ -458,9 +800,7 @@ document.getElementById('btnVRStereo').addEventListener('click', () => {
   }
 });
 
-document.getElementById('btnExitVR').addEventListener('click', () => {
-  vrManager.exitPreviewMode();
-});
+document.getElementById('btnExitVR').addEventListener('click', () => vrManager.exitPreviewMode());
 
 document.getElementById('btnGyro').addEventListener('click', async (e) => {
   if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -482,9 +822,12 @@ document.getElementById('btnGyro').addEventListener('click', async (e) => {
 
 document.getElementById('btnWalk').addEventListener('click', (e) => {
   if (isMobileViewport()) setMobileMenuOpen(false);
+  stopStoryTour();
   if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
-  autoTour = false;
-  document.getElementById('btnTour').classList.remove('active');
+  if (activeMode !== 'apartment') {
+    setActiveSceneMode('apartment');
+    applyPreset('living', { snap: true });
+  }
 
   walkMode = !walkMode;
   e.target.classList.toggle('active', walkMode);
@@ -506,19 +849,6 @@ document.getElementById('btnWalk').addEventListener('click', (e) => {
       document.exitPointerLock?.();
     }
     document.getElementById('modeHint').textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan';
-  }
-});
-
-document.getElementById('btnTour').addEventListener('click', (e) => {
-  if (isMobileViewport()) setMobileMenuOpen(false);
-  if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
-  autoTour = !autoTour;
-  e.target.classList.toggle('active', autoTour);
-  if (autoTour) {
-    tourIndex = 0;
-    tourTimer = 0;
-    applyPreset(TOUR_SEQUENCE[0]);
-    showToast('Auto Tour started — click any view to stop');
   }
 });
 
@@ -556,14 +886,14 @@ document.getElementById('btnScreenshot').addEventListener('click', () => {
   vrManager.render();
   const a = document.createElement('a');
   a.href = renderer.domElement.toDataURL('image/png');
-  a.download = `SHUBH_SANGAM1_${activePreset}_${Date.now()}.png`;
+  a.download = `SHUBH_SANGAM_${activePreset}_${Date.now()}.png`;
   a.click();
 });
 
 document.getElementById('btnExport').addEventListener('click', () => {
   const a = document.createElement('a');
-  a.href = '/room_model.glb';
-  a.download = 'SHUBH_SANGAM1.glb';
+  a.href = activeMode === 'building' ? '/building_model.glb' : '/room_model.glb';
+  a.download = activeMode === 'building' ? 'SHUBH_SANGAM_2_BUILDING.glb' : 'SHUBH_SANGAM_UNIT_2A.glb';
   a.click();
 });
 
@@ -593,7 +923,7 @@ document.getElementById('btnDoors').addEventListener('click', (e) => {
 
 document.getElementById('btnLabels').addEventListener('click', (e) => {
   labelsShown = !labelsShown;
-  roomLabels.visible = labelsShown;
+  roomLabels.visible = activeMode === 'apartment' && labelsShown;
   e.target.classList.toggle('active', labelsShown);
   e.target.textContent = `Tags: ${labelsShown ? 'On' : 'Off'}`;
 });
@@ -601,7 +931,7 @@ document.getElementById('btnLabels').addEventListener('click', (e) => {
 document.getElementById('btnAutoRotate').addEventListener('click', (e) => {
   autoRotate = !autoRotate;
   controls.autoRotate = autoRotate;
-  controls.autoRotateSpeed = 1.1;
+  controls.autoRotateSpeed = 0.9;
   e.target.classList.toggle('active', autoRotate);
   e.target.textContent = `Orbit: ${autoRotate ? 'On' : 'Off'}`;
 });
@@ -655,9 +985,7 @@ window.addEventListener('mousemove', (e) => {
   camera.quaternion.setFromEuler(walkEuler);
 });
 
-window.addEventListener('mouseup', () => {
-  fpsDragging = false;
-});
+window.addEventListener('mouseup', () => { fpsDragging = false; });
 
 window.addEventListener('keydown', (e) => {
   keysPressed.add(e.code);
@@ -676,32 +1004,152 @@ window.addEventListener('resize', () => {
   vrManager.setSize(w, h);
 });
 
-// Animation Loop (WebXR compatible via setAnimationLoop)
+// Project 3D Floor Hotspot to Screen Overlay
+const calloutEl = document.getElementById('buildingCallout');
+const hotspotVec = new THREE.Vector3(...BUILDING_FOCUS_FLOOR.hotspotWorld);
+const projVec = new THREE.Vector3();
+
+function updateBuildingCallout(elapsedSec) {
+  const showCallout =
+    activeMode === 'building' &&
+    !sequenceAnim &&
+    vrManager.vrMode === 'none' &&
+    interactive.buildingRoot &&
+    interactive.buildingRoot.visible;
+
+  if (!showCallout) {
+    calloutEl.classList.remove('visible');
+    return;
+  }
+
+  // Gentle pulse on the 6th floor highlight band
+  bandMat.opacity = 0.12 + 0.08 * Math.sin(elapsedSec * 2.5);
+
+  projVec.copy(hotspotVec).project(camera);
+  if (projVec.z > 1 || projVec.z < -1) {
+    calloutEl.classList.remove('visible');
+    return;
+  }
+  const x = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+  const y = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+  if (x < 40 || x > window.innerWidth - 180 || y < 80 || y > window.innerHeight - 90) {
+    calloutEl.classList.remove('visible');
+    return;
+  }
+  calloutEl.style.left = `${x}px`;
+  calloutEl.style.top = `${y}px`;
+  calloutEl.classList.add('visible');
+}
+
+// Animation Loop
 const clock = new THREE.Clock();
 const forwardVec = new THREE.Vector3();
 const rightVec = new THREE.Vector3();
 const pauseLoop = new URLSearchParams(window.location.search).get('pause') === '1';
 
+function easeInOutCubic(x) {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
 
-  if (autoTour && vrManager.vrMode === 'none') {
-    tourTimer += dt;
-    if (tourTimer > 4.2) {
-      tourTimer = 0;
-      tourIndex = (tourIndex + 1) % TOUR_SEQUENCE.length;
-      applyPreset(TOUR_SEQUENCE[tourIndex]);
+  // 1. Multi-stage Building <-> Apartment Zoom & Cross-Dissolve Animation
+  if (sequenceAnim && vrManager.vrMode === 'none') {
+    sequenceAnim.t = Math.min(1, sequenceAnim.t + dt / sequenceAnim.duration);
+    const u = sequenceAnim.t;
+
+    if (sequenceAnim.direction === 'enter') {
+      if (u < 0.48) {
+        const k = easeInOutCubic(u / 0.48);
+        camera.position.lerpVectors(sequenceAnim.startPos, sequenceAnim.midPos, k);
+        controls.target.lerpVectors(sequenceAnim.startTarget, sequenceAnim.midTarget, k);
+        camera.fov = THREE.MathUtils.lerp(sequenceAnim.startFov, 54, k);
+        setGroupOpacity(interactive.buildingMaterials, 1);
+        setGroupOpacity(interactive.apartmentMaterials, 0);
+      } else {
+        const k = easeInOutCubic((u - 0.48) / 0.52);
+        const fade = THREE.MathUtils.clamp((u - 0.48) / 0.34, 0, 1);
+        setGroupOpacity(interactive.buildingMaterials, 1 - fade);
+        setGroupOpacity(interactive.apartmentMaterials, fade);
+        floorHighlightGroup.visible = fade < 0.5;
+        lighting.setSceneScale(fade > 0.5 ? 'apartment' : 'building');
+
+        // Start settling from elevated approach into Dollhouse Cutaway
+        const approachPos = new THREE.Vector3(
+          sequenceAnim.endPos.x * 0.65,
+          sequenceAnim.endPos.y + 4.5,
+          sequenceAnim.endPos.z + 4.0
+        );
+        camera.position.lerpVectors(approachPos, sequenceAnim.endPos, k);
+        controls.target.lerpVectors(new THREE.Vector3(0, 1.5, 0), sequenceAnim.endTarget, k);
+        camera.fov = THREE.MathUtils.lerp(54, sequenceAnim.endFov, k);
+      }
+      camera.updateProjectionMatrix();
+
+      if (u >= 1) {
+        const targetId = sequenceAnim.targetPresetId;
+        sequenceAnim = null;
+        setActiveSceneMode('apartment');
+        applyPreset(targetId, { snap: true });
+      }
+    } else {
+      // Exit apartment -> zoom back out to Tower Exterior
+      if (u < 0.42) {
+        const k = easeInOutCubic(u / 0.42);
+        const fade = THREE.MathUtils.clamp(u / 0.36, 0, 1);
+        setGroupOpacity(interactive.apartmentMaterials, 1 - fade);
+        setGroupOpacity(interactive.buildingMaterials, fade);
+        lighting.setSceneScale(fade > 0.5 ? 'building' : 'apartment');
+        camera.position.lerpVectors(sequenceAnim.startPos, new THREE.Vector3(0, 12.5, 11.5), k);
+        controls.target.lerpVectors(sequenceAnim.startTarget, new THREE.Vector3(0, 0.4, 0), k);
+      } else {
+        const k = easeInOutCubic((u - 0.42) / 0.58);
+        setGroupOpacity(interactive.apartmentMaterials, 0);
+        setGroupOpacity(interactive.buildingMaterials, 1);
+        floorHighlightGroup.visible = true;
+        lighting.setSceneScale('building');
+        camera.position.lerpVectors(sequenceAnim.midPos, sequenceAnim.endPos, k);
+        controls.target.lerpVectors(sequenceAnim.midTarget, sequenceAnim.endTarget, k);
+        camera.fov = THREE.MathUtils.lerp(52, sequenceAnim.endFov, k);
+        camera.updateProjectionMatrix();
+      }
+
+      if (u >= 1) {
+        const targetId = sequenceAnim.targetPresetId;
+        sequenceAnim = null;
+        setActiveSceneMode('building');
+        applyPreset(targetId, { snap: true });
+      }
     }
   }
 
-  if (transition && vrManager.vrMode === 'none') {
-    transition.t = Math.min(1, transition.t + dt * 2.0);
-    const k = 1 - Math.pow(1 - transition.t, 3);
+  // 2. Story Tour Sequencer
+  if (storyPlaying && !sequenceAnim && !transition && vrManager.vrMode === 'none') {
+    storyStageTimer += dt;
+    const curStep = STORY_SEQUENCE[storyStageIndex];
+    if (storyStageTimer >= (curStep?.wait || 2.8)) {
+      storyStageTimer = 0;
+      storyStageIndex = (storyStageIndex + 1) % STORY_SEQUENCE.length;
+      runStoryStep(storyStageIndex);
+    }
+  }
+
+  // 3. Single Preset Camera Transition
+  if (transition && !sequenceAnim && vrManager.vrMode === 'none') {
+    transition.t = Math.min(1, transition.t + dt * 1.65);
+    const k = easeInOutCubic(transition.t);
     camera.position.lerpVectors(transition.startPos, transition.endPos, k);
     controls.target.lerpVectors(transition.startTarget, transition.endTarget, k);
+    if (transition.startFov !== transition.endFov) {
+      camera.fov = THREE.MathUtils.lerp(transition.startFov, transition.endFov, k);
+      camera.updateProjectionMatrix();
+    }
     if (transition.t >= 1) transition = null;
   }
 
+  // 4. Walk FPS Movement
   if (walkMode && vrManager.vrMode === 'none') {
     camera.getWorldDirection(forwardVec);
     forwardVec.y = 0;
@@ -717,6 +1165,7 @@ function animate() {
     camera.position.y = 1.48;
   }
 
+  // 5. Fans & Doors
   if (fanOn && interactive.fanPivots.length > 0) {
     for (const pivot of interactive.fanPivots) {
       pivot.rotation.y += dt * 4.2;
@@ -730,10 +1179,11 @@ function animate() {
 
   vrManager.update(dt, keysPressed);
 
-  if (vrManager.vrMode === 'none' && !walkMode) {
+  if (vrManager.vrMode === 'none' && !walkMode && !sequenceAnim) {
     controls.update();
   }
 
+  updateBuildingCallout(elapsed);
   vrManager.render();
 }
 

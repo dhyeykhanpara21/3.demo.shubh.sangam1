@@ -22,9 +22,11 @@ fs.cpSync(
   { recursive: true }
 );
 
-const glbPath = path.join(rootDir, 'room_model.glb');
-if (fs.existsSync(glbPath)) {
-  fs.copyFileSync(glbPath, path.join(distDir, 'room_model.glb'));
+for (const glbName of ['room_model.glb', 'building_model.glb']) {
+  const glbPath = path.join(rootDir, glbName);
+  if (fs.existsSync(glbPath)) {
+    fs.copyFileSync(glbPath, path.join(distDir, glbName));
+  }
 }
 
 const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');

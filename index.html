@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>SHUBH SANGAM1 — 3D &amp; VR Architectural Viewer</title>
+  <title>SHUBH SANGAM - 2 — Building &amp; Residence 3D / VR Viewer</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -27,18 +27,18 @@
       background: rgba(14, 17, 23, 0.94);
       z-index: 40;
       gap: 12px;
-      transition: opacity 0.3s ease;
+      transition: opacity 0.35s ease;
     }
     #loadingOverlay.hidden { opacity: 0; pointer-events: none; }
     .loader-title { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
-    .loader-sub { font-size: 12px; color: #94a3b8; }
+    .loader-sub { font-size: 12px; color: #94a3b8; text-align: center; padding: 0 20px; }
     .loader-bar-wrap { width: 260px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
     .loader-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #d49b4b, #f59e0b); transition: width 0.15s ease; }
     .loader-pct { font-size: 12px; color: #cbd5e1; }
 
     .panel {
       pointer-events: auto;
-      background: rgba(15, 20, 29, 0.80);
+      background: rgba(15, 20, 29, 0.82);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -68,7 +68,7 @@
       background: linear-gradient(135deg, #d49b4b, #b45309);
       color: #111827;
       font-weight: 800;
-      font-size: 14px;
+      font-size: 13px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -106,16 +106,14 @@
       font-size: 11px;
       color: #d49b4b;
     }
-    .mobile-toggle-btn[aria-expanded="true"] .arrow {
-      transform: rotate(180deg);
-    }
+    .mobile-toggle-btn[aria-expanded="true"] .arrow { transform: rotate(180deg); }
 
     .actions {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       align-items: center;
-      max-width: 740px;
+      max-width: 820px;
       justify-content: flex-end;
     }
 
@@ -136,6 +134,9 @@
     button.vr-btn { background: rgba(14, 165, 233, 0.22); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe; font-weight: 600; }
     button.vr-btn:hover { background: rgba(14, 165, 233, 0.38); }
     button.vr-btn.active { background: #0ea5e9; color: #082f49; border-color: #7dd3fc; }
+    button.story-btn { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fbbf24; color: #111827; font-weight: 700; }
+    button.story-btn:hover { filter: brightness(1.08); }
+    button.story-btn.active { background: #ef4444; border-color: #fca5a5; color: #fff; }
     button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
     button.primary:hover { background: #3b82f6; }
 
@@ -166,17 +167,8 @@
       margin-bottom: 6px;
     }
 
-    .pill-row {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 5px;
-    }
-
-    .toggle-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
+    .pill-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+    .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
     .slider-row {
       display: flex;
@@ -186,11 +178,7 @@
       color: #cbd5e1;
       margin-bottom: 4px;
     }
-    input[type="range"] {
-      width: 100%;
-      accent-color: #d49b4b;
-      cursor: pointer;
-    }
+    input[type="range"] { width: 100%; accent-color: #d49b4b; cursor: pointer; }
 
     .room-card {
       background: rgba(255, 255, 255, 0.04);
@@ -209,6 +197,63 @@
     .room-card-name { font-size: 12px; font-weight: 600; color: #f8fafc; }
     .room-card-sub { font-size: 10px; color: #94a3b8; margin-top: 1px; }
 
+    /* 3D Projected Building Callout Pin (like Residence A in video) */
+    #buildingCallout {
+      position: fixed;
+      z-index: 14;
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      transform: translate(0, -50%);
+      cursor: pointer;
+    }
+    #buildingCallout.visible { display: flex; }
+    .callout-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+      animation: pulseDot 1.8s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulseDot {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75); }
+      70% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+    .callout-card {
+      background: rgba(12, 17, 26, 0.90);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 12px;
+      padding: 9px 13px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    #buildingCallout:hover .callout-card { transform: translateY(-2px); border-color: #fbbf24; }
+    .callout-tag { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #fbbf24; text-transform: uppercase; }
+    .callout-title { font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px; }
+    .callout-cta { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+
+    /* Story / Residence Banner */
+    #storyBanner {
+      position: fixed;
+      left: 50%;
+      top: 76px;
+      transform: translateX(-50%);
+      z-index: 16;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+    #storyBanner.visible { display: flex; }
+    #storyLabel { font-size: 12px; font-weight: 600; color: #fde68a; }
+
     .hud-bottom-wrap {
       position: fixed;
       bottom: max(12px, env(safe-area-inset-bottom));
@@ -222,7 +267,6 @@
       max-width: 96vw;
       pointer-events: none;
     }
-
     .hud-bottom-wrap > * { pointer-events: auto; }
 
     .hud-bottom {
@@ -268,11 +312,7 @@
     #toast.visible { opacity: 1; }
 
     @media (max-width: 920px) {
-      .hud-top {
-        left: 10px;
-        right: 10px;
-        gap: 8px;
-      }
+      .hud-top { left: 10px; right: 10px; gap: 8px; }
       .title-card { padding: 7px 10px; gap: 9px; border-radius: 12px; }
       .logo-badge { width: 28px; height: 28px; font-size: 11px; border-radius: 8px; }
       .title-card h1 { font-size: 12px; }
@@ -280,11 +320,10 @@
 
       .mobile-toggle-btn { display: inline-flex; }
 
-      /* Top actions panel: hidden on mobile until arrow button is tapped */
       .actions {
         display: none;
-        width: min(290px, 86vw);
-        max-height: 46vh;
+        width: min(300px, 88vw);
+        max-height: 52vh;
         overflow-y: auto;
         justify-content: flex-start;
         padding: 10px;
@@ -294,12 +333,8 @@
         grid-template-columns: 1fr 1fr;
         gap: 6px;
       }
-      .actions.mobile-open button {
-        text-align: center;
-        padding: 8px 6px;
-      }
+      .actions.mobile-open button { text-align: center; padding: 8px 6px; }
 
-      /* Side drawers on mobile: hidden by default, shown cleanly when Panels is toggled */
       .side-drawer {
         top: auto;
         bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
@@ -309,24 +344,11 @@
         max-height: 44vh;
         display: none;
       }
-      .side-drawer.mobile-visible:not(.collapsed) {
-        display: flex;
-      }
-      #rightDrawer.mobile-visible:not(.collapsed) {
-        display: none;
-      }
+      .side-drawer.mobile-visible:not(.collapsed) { display: flex; }
+      #rightDrawer.mobile-visible:not(.collapsed) { display: none; }
 
-      /* Bottom Views bar: collapsed into compact pill with arrow on mobile */
-      .hud-bottom-wrap {
-        width: calc(100vw - 20px);
-        max-width: 440px;
-      }
-      .hud-bottom {
-        display: none;
-        width: 100%;
-        max-height: 42vh;
-        overflow-y: auto;
-      }
+      .hud-bottom-wrap { width: calc(100vw - 20px); max-width: 440px; }
+      .hud-bottom { display: none; width: 100%; max-height: 42vh; overflow-y: auto; }
       .hud-bottom.mobile-open {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -358,20 +380,36 @@
   <canvas id="viewport"></canvas>
 
   <div id="loadingOverlay">
-    <div class="loader-title">Loading SHUBH SANGAM1 3D &amp; VR Model…</div>
-    <div class="loader-sub">Preparing textures, rooms, lighting &amp; WebXR teleport pads</div>
+    <div class="loader-title">Loading SHUBH SANGAM - 2 Building &amp; Residence…</div>
+    <div class="loader-sub">Preparing tower exterior, apartment interior, mild lighting &amp; WebXR VR</div>
     <div class="loader-bar-wrap"><div id="loaderBar" class="loader-bar"></div></div>
     <div id="loaderPct" class="loader-pct">0%</div>
   </div>
 
   <div id="toast"></div>
 
+  <!-- 3D Projected Callout Hotspot on Tower Facade -->
+  <div id="buildingCallout" title="Click to zoom into Residence 2A">
+    <div class="callout-dot"></div>
+    <div class="callout-card">
+      <div class="callout-tag">Floor 6 · Unit 2A</div>
+      <div class="callout-title">3 BHK Sample Residence</div>
+      <div class="callout-cta">Tap to Explore Interior →</div>
+    </div>
+  </div>
+
+  <!-- Story Animation Progress Banner -->
+  <div id="storyBanner" class="panel">
+    <span id="storyLabel">🎬 Building Overview</span>
+    <button id="btnStopStory" style="padding:3px 8px;font-size:11px">Stop</button>
+  </div>
+
   <div class="hud-top">
     <div class="panel title-card">
-      <div class="logo-badge">3D</div>
+      <div class="logo-badge">2A</div>
       <div>
-        <h1>SHUBH SANGAM1 — 3D &amp; VR Apartment</h1>
-        <p id="modeHint">Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+        <h1>SHUBH SANGAM - 2 — 3D &amp; VR</h1>
+        <p id="modeHint">Drag to orbit · Scroll to zoom · Tap Residence 2A pin to enter</p>
       </div>
     </div>
 
@@ -381,14 +419,16 @@
         <span class="arrow">▼</span>
       </button>
       <div id="topActions" class="panel actions">
+        <button id="btnModeBuilding" class="active" title="Show Full Building Exterior">🏢 Building</button>
+        <button id="btnModeFlat" title="Zoom Inside Residence 2A Apartment">🏠 Flat 3D</button>
+        <button id="btnStoryTour" class="story-btn" title="Play Video-Style Building-to-Flat Story Animation">🎬 Story Tour</button>
         <button id="btnWebXR" class="vr-btn" title="Launch WebXR VR Headset Session">🥽 Enter VR</button>
         <button id="btnVR360" class="vr-btn" title="360° Eye-Level VR Preview with Teleport">🌐 VR 360°</button>
         <button id="btnVRStereo" class="vr-btn" title="Side-by-Side Cardboard Stereo VR">🕶️ VR Split</button>
         <button id="btnWalk" title="First-Person Walkthrough (WASD + Mouse Look)">🚶 Walk FPS</button>
-        <button id="btnTour" title="Guided Auto-Tour Through All Rooms">🎬 Auto Tour</button>
         <button id="btnPanels" class="active" title="Toggle Side Panels">Panels</button>
         <button id="btnScreenshot" title="Save PNG Snapshot">📸 PNG</button>
-        <button id="btnExport" class="primary" title="Download 3D GLB Model">⬇ .GLB</button>
+        <button id="btnExport" class="primary" title="Download Active .GLB Model">⬇ .GLB</button>
       </div>
     </div>
   </div>
@@ -426,14 +466,14 @@
     </div>
 
     <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;font-size:11px;color:#94a3b8;line-height:1.45">
-      <div><strong style="color:#f1f5f9">Source:</strong> SHUBH SANGAM1.skp</div>
-      <div><strong style="color:#f1f5f9">Views:</strong> 11 Camera + FPS + WebXR VR</div>
+      <div><strong style="color:#f1f5f9">Tower:</strong> Shubh Sangam - 2A</div>
+      <div><strong style="color:#f1f5f9">Flat:</strong> Unit 2A · 3 BHK + VR</div>
     </div>
   </div>
 
-  <!-- Right Room Inspector Drawer -->
+  <!-- Right Room & Building Navigator Drawer -->
   <div id="rightDrawer" class="panel side-drawer">
-    <div class="group-title">Room Navigator</div>
+    <div class="group-title">Scene Navigator</div>
     <div id="roomList" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 
@@ -449,7 +489,7 @@
   <div class="hud-bottom-wrap">
     <div class="panel hud-bottom" id="cameraBar"></div>
     <button id="btnMobileViews" class="mobile-toggle-btn" aria-expanded="false" title="Show All Camera Views">
-      <span id="mobileActiveViewLabel">Views: 1. Living &amp; Pooja</span>
+      <span id="mobileActiveViewLabel">Views: B1. Tower Hero</span>
       <span class="arrow">▲</span>
     </button>
   </div>

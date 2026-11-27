@@ -1,6 +1,61 @@
+export const BUILDING_PRESETS = {
+  buildingHero: {
+    id: 'buildingHero',
+    mode: 'building',
+    label: 'B1. Tower Hero',
+    shortName: 'Tower Hero',
+    subtitle: 'SHUBH SANGAM - 2 Full Exterior',
+    icon: '🏢',
+    pos: [27.0, 14.5, 42.0],
+    target: [0.4, 12.5, 0.5],
+    fov: 46
+  },
+  buildingGate: {
+    id: 'buildingGate',
+    mode: 'building',
+    label: 'B2. Entrance Arch',
+    shortName: 'Entrance Arch',
+    subtitle: 'SHUBH SANGAM - 2 Main Gate',
+    icon: '⛩️',
+    pos: [17.6, 3.8, 29.0],
+    target: [-2.0, 4.4, 6.0],
+    fov: 56
+  },
+  buildingAerial: {
+    id: 'buildingAerial',
+    mode: 'building',
+    label: 'B3. Aerial View',
+    shortName: 'Aerial View',
+    subtitle: 'Elevated 3/4 site perspective',
+    icon: '🛰️',
+    pos: [34.0, 34.0, 35.0],
+    target: [0.4, 10.5, 0.0],
+    fov: 45
+  },
+  buildingSide: {
+    id: 'buildingSide',
+    mode: 'building',
+    label: 'B4. Side Elevation',
+    shortName: 'Tower Elevation',
+    subtitle: 'Architectural facade profile',
+    icon: '🏛️',
+    pos: [-36.0, 14.5, 19.0],
+    target: [0.4, 12.5, 0.0],
+    fov: 46
+  }
+};
+
+export const BUILDING_FOCUS_FLOOR = {
+  hotspotWorld: [8.5, 16.4, 15.8],
+  zoomPos: [10.0, 16.9, 22.5],
+  zoomTarget: [1.0, 16.0, 4.5],
+  floorBandY: 16.2
+};
+
 export const ROOM_PRESETS = {
   living: {
     id: 'living',
+    mode: 'apartment',
     label: '1. Living & Pooja',
     shortName: 'Living & Pooja',
     subtitle: 'TV unit, sofa lounge & arched mandir',
@@ -13,6 +68,7 @@ export const ROOM_PRESETS = {
   },
   dining: {
     id: 'dining',
+    mode: 'apartment',
     label: '2. Dining & Balcony',
     shortName: 'Dining & Balcony',
     subtitle: 'Dining table & balcony access',
@@ -25,6 +81,7 @@ export const ROOM_PRESETS = {
   },
   kitchen: {
     id: 'kitchen',
+    mode: 'apartment',
     label: '3. Kitchen',
     shortName: 'Kitchen',
     subtitle: 'Hob, sink, counters & appliances',
@@ -37,6 +94,7 @@ export const ROOM_PRESETS = {
   },
   bedroom1: {
     id: 'bedroom1',
+    mode: 'apartment',
     label: '4. Master Bedroom',
     shortName: 'Master Bedroom',
     subtitle: 'King bed, wardrobe & side tables',
@@ -49,6 +107,7 @@ export const ROOM_PRESETS = {
   },
   bedroom2: {
     id: 'bedroom2',
+    mode: 'apartment',
     label: '5. Bedroom 2',
     shortName: 'Bedroom 2',
     subtitle: 'Secondary suite & window curtains',
@@ -61,6 +120,7 @@ export const ROOM_PRESETS = {
   },
   bedroom3: {
     id: 'bedroom3',
+    mode: 'apartment',
     label: '6. Guest Lounge',
     shortName: 'Guest Lounge',
     subtitle: 'Guest bedroom & seating corner',
@@ -73,6 +133,7 @@ export const ROOM_PRESETS = {
   },
   balcony: {
     id: 'balcony',
+    mode: 'apartment',
     label: '7. Balcony View',
     shortName: 'Balcony View',
     subtitle: 'Balcony & open living vista',
@@ -85,6 +146,7 @@ export const ROOM_PRESETS = {
   },
   dollhouse: {
     id: 'dollhouse',
+    mode: 'apartment',
     label: '8. Dollhouse Cutaway',
     shortName: 'Dollhouse Cutaway',
     subtitle: 'Elevated 3D architectural cutaway',
@@ -97,6 +159,7 @@ export const ROOM_PRESETS = {
   },
   isometric: {
     id: 'isometric',
+    mode: 'apartment',
     label: '9. Isometric 3D',
     shortName: 'Isometric 3D',
     subtitle: '3/4 architectural overview',
@@ -109,6 +172,7 @@ export const ROOM_PRESETS = {
   },
   top: {
     id: 'top',
+    mode: 'apartment',
     label: '10. 2D Floor Plan',
     shortName: '2D Floor Plan',
     subtitle: 'Top-down architectural plan',
@@ -121,10 +185,11 @@ export const ROOM_PRESETS = {
   },
   elevation: {
     id: 'elevation',
+    mode: 'apartment',
     label: '11. Side Elevation',
     shortName: 'Side Elevation',
-    subtitle: 'Cross-angle exterior view',
-    icon: '🏢',
+    subtitle: 'Cross-angle interior cut',
+    icon: '🖼️',
     pos: [-11.5, 3.2, -5.5],
     target: [0.0, 1.2, -0.5],
     vrSpot: [-1.5, 0.0, -1.5],
@@ -132,6 +197,8 @@ export const ROOM_PRESETS = {
     ceiling: true
   }
 };
+
+export const ALL_PRESETS = { ...BUILDING_PRESETS, ...ROOM_PRESETS };
 
 export const ROOM_LABEL_DATA = [
   { id: 'living', name: 'LIVING & POOJA', detail: 'Main Lounge · TV & Mandir', x: 0.65, y: 2.25, z: -3.2 },

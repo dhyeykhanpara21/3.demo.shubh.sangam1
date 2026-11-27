@@ -41,10 +41,12 @@ export function createLightingRig(scene, renderer) {
 
   const ledMaterials = [];
   let currentMode = 'mild';
+  let currentScale = 'building';
 
   const MODES = {
     mild: {
-      bg: 0xe6e9ee,
+      bgApartment: 0xe6e9ee,
+      bgBuilding: 0xb9d3ea,
       envIntensity: 0.42,
       exposure: 0.93,
       ambientIntensity: 0.34,
@@ -52,13 +54,16 @@ export function createLightingRig(scene, renderer) {
       hemiGround: 0xd8cfc2,
       hemiIntensity: 0.98,
       sunColor: 0xfff5e6,
-      sunIntensity: 0.55,
-      sunPos: [-5.5, 6.2, -5.8],
+      sunIntensityApartment: 0.55,
+      sunIntensityBuilding: 1.05,
+      sunPosApartment: [-5.5, 6.2, -5.8],
+      sunPosBuilding: [28.0, 44.0, 26.0],
       interiorMult: 1.0,
       ledIntensity: 1.35
     },
     day: {
-      bg: 0xdce4ea,
+      bgApartment: 0xdce4ea,
+      bgBuilding: 0x8fc0e8,
       envIntensity: 0.58,
       exposure: 1.02,
       ambientIntensity: 0.22,
@@ -66,13 +71,16 @@ export function createLightingRig(scene, renderer) {
       hemiGround: 0xc2b8aa,
       hemiIntensity: 0.85,
       sunColor: 0xfff6e8,
-      sunIntensity: 1.15,
-      sunPos: [-5.5, 6.2, -5.8],
+      sunIntensityApartment: 1.15,
+      sunIntensityBuilding: 1.55,
+      sunPosApartment: [-5.5, 6.2, -5.8],
+      sunPosBuilding: [32.0, 48.0, 28.0],
       interiorMult: 1.15,
       ledIntensity: 1.15
     },
     sunset: {
-      bg: 0x3b2520,
+      bgApartment: 0x3b2520,
+      bgBuilding: 0x4b2f35,
       envIntensity: 0.38,
       exposure: 0.98,
       ambientIntensity: 0.20,
@@ -80,13 +88,16 @@ export function createLightingRig(scene, renderer) {
       hemiGround: 0x5c4738,
       hemiIntensity: 0.62,
       sunColor: 0xff934f,
-      sunIntensity: 1.35,
-      sunPos: [-9.0, 2.8, -6.5],
+      sunIntensityApartment: 1.35,
+      sunIntensityBuilding: 1.65,
+      sunPosApartment: [-9.0, 2.8, -6.5],
+      sunPosBuilding: [36.0, 16.0, 22.0],
       interiorMult: 1.45,
       ledIntensity: 1.75
     },
     night: {
-      bg: 0x0b101b,
+      bgApartment: 0x0b101b,
+      bgBuilding: 0x09101d,
       envIntensity: 0.18,
       exposure: 0.95,
       ambientIntensity: 0.14,
@@ -94,8 +105,10 @@ export function createLightingRig(scene, renderer) {
       hemiGround: 0x1a1e26,
       hemiIntensity: 0.35,
       sunColor: 0x6b8ec9,
-      sunIntensity: 0.28,
-      sunPos: [-4.0, 8.0, -4.0],
+      sunIntensityApartment: 0.28,
+      sunIntensityBuilding: 0.42,
+      sunPosApartment: [-4.0, 8.0, -4.0],
+      sunPosBuilding: [24.0, 38.0, 20.0],
       interiorMult: 1.75,
       ledIntensity: 2.1
     }
@@ -123,10 +136,10 @@ export function createLightingRig(scene, renderer) {
     applyLedIntensity(m.ledIntensity);
   }
 
-  function setTimeOfDay(modeName) {
-    currentMode = MODES[modeName] ? modeName : 'mild';
-    const m = MODES[currentMode];
-    scene.background = new THREE.Color(m.bg);
+  function applyActiveRig() {
+    const m = MODES[currentMode] || MODES.mild;
+    const isBldg = currentScale === 'building';
+    scene.background = new THREE.Color(isBldg ? m.bgBuilding : m.bgApartment);
     scene.environmentIntensity = m.envIntensity;
     renderer.toneMappingExposure = m.exposure;
     ambient.intensity = m.ambientIntensity;
@@ -134,15 +147,35 @@ export function createLightingRig(scene, renderer) {
     hemi.groundColor.setHex(m.hemiGround);
     hemi.intensity = m.hemiIntensity;
     balconySun.color.setHex(m.sunColor);
-    balconySun.intensity = m.sunIntensity;
-    balconySun.position.set(...m.sunPos);
+    balconySun.intensity = isBldg ? m.sunIntensityBuilding : m.sunIntensityApartment;
+    balconySun.position.set(...(isBldg ? m.sunPosBuilding : m.sunPosApartment));
+
+    const half = isBldg ? 44 : 7.5;
+    balconySun.shadow.camera.left = -half;
+    balconySun.shadow.camera.right = half;
+    balconySun.shadow.camera.top = half;
+    balconySun.shadow.camera.bottom = -half;
+    balconySun.shadow.camera.near = isBldg ? 4 : 0.5;
+    balconySun.shadow.camera.far = isBldg ? 130 : 22;
+    balconySun.shadow.camera.updateProjectionMatrix();
+
     for (const l of interiorLights) {
-      l.intensity = l.userData.baseIntensity * m.interiorMult;
+      l.intensity = isBldg ? 0 : l.userData.baseIntensity * m.interiorMult;
     }
     applyLedIntensity(m.ledIntensity);
   }
 
-  setTimeOfDay('mild');
+  function setSceneScale(scale) {
+    currentScale = scale === 'building' ? 'building' : 'apartment';
+    applyActiveRig();
+  }
 
-  return { setTimeOfDay, registerModelMaterials, ambient, hemi, balconySun, interiorLights };
+  function setTimeOfDay(modeName) {
+    currentMode = MODES[modeName] ? modeName : 'mild';
+    applyActiveRig();
+  }
+
+  applyActiveRig();
+
+  return { setTimeOfDay, setSceneScale, registerModelMaterials, ambient, hemi, balconySun, interiorLights };
 }
