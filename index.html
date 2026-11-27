@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SHUBH SANGAM1 — 3D &amp; VR Architectural Viewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141619;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Segoe UI Emoji", sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    #viewport { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    #loadingOverlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(14, 17, 23, 0.94);
+      z-index: 40;
+      gap: 12px;
+      transition: opacity 0.3s ease;
+    }
+    #loadingOverlay.hidden { opacity: 0; pointer-events: none; }
+    .loader-title { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+    .loader-sub { font-size: 12px; color: #94a3b8; }
+    .loader-bar-wrap { width: 260px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .loader-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #d49b4b, #f59e0b); transition: width 0.15s ease; }
+    .loader-pct { font-size: 12px; color: #cbd5e1; }
+
+    .panel {
+      pointer-events: auto;
+      background: rgba(15, 20, 29, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 12px;
+      z-index: 15;
+    }
+
+    .title-card { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #d49b4b, #b45309);
+      color: #111827;
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .title-card h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.01em; }
+    .title-card p { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      max-width: 740px;
+      justify-content: flex-end;
+    }
+
+    button {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f1f5f9;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.32); }
+    button.active { background: #d49b4b; color: #161412; border-color: #eab308; font-weight: 700; }
+    button.vr-btn { background: rgba(14, 165, 233, 0.22); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe; font-weight: 600; }
+    button.vr-btn:hover { background: rgba(14, 165, 233, 0.38); }
+    button.vr-btn.active { background: #0ea5e9; color: #082f49; border-color: #7dd3fc; }
+    button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    button.primary:hover { background: #3b82f6; }
+
+    .side-drawer {
+      position: fixed;
+      top: 84px;
+      z-index: 12;
+      width: 248px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: calc(100vh - 170px);
+      overflow-y: auto;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .side-drawer::-webkit-scrollbar { width: 5px; }
+    .side-drawer::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+    #leftDrawer { left: 14px; }
+    #rightDrawer { right: 14px; }
+    .side-drawer.collapsed { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+
+    .group-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .pill-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .slider-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #d49b4b;
+      cursor: pointer;
+    }
+
+    .room-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .room-card:hover { background: rgba(212, 155, 75, 0.16); border-color: rgba(212, 155, 75, 0.45); }
+    .room-card.active { background: rgba(212, 155, 75, 0.22); border-color: #d49b4b; }
+    .room-card-icon { font-size: 16px; flex-shrink: 0; }
+    .room-card-name { font-size: 12px; font-weight: 600; color: #f8fafc; }
+    .room-card-sub { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      z-index: 15;
+      max-width: 96vw;
+      justify-content: center;
+      padding: 8px 10px;
+    }
+
+    #vrBar {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: 94vw;
+      justify-content: center;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    #vrBar.visible { display: flex; }
+
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      padding: 8px 14px;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 10px;
+      color: #e0f2fe;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    #toast.visible { opacity: 1; }
+
+    @media (max-width: 920px) {
+      .side-drawer { display: none; }
+      .title-card p { display: none; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+  <script>
+    window.__DRACO_PATH__ = '/node_modules/three/examples/jsm/libs/draco/gltf/';
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <div id="loadingOverlay">
+    <div class="loader-title">Loading SHUBH SANGAM1 3D &amp; VR Model…</div>
+    <div class="loader-sub">Preparing textures, rooms, lighting &amp; WebXR teleport pads</div>
+    <div class="loader-bar-wrap"><div id="loaderBar" class="loader-bar"></div></div>
+    <div id="loaderPct" class="loader-pct">0%</div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div class="hud-top">
+    <div class="panel title-card">
+      <div class="logo-badge">3D</div>
+      <div>
+        <h1>SHUBH SANGAM1 — 3D &amp; VR Apartment</h1>
+        <p id="modeHint">Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+      </div>
+    </div>
+
+    <div class="panel actions">
+      <button id="btnWebXR" class="vr-btn" title="Launch WebXR VR Headset Session">🥽 Enter VR</button>
+      <button id="btnVR360" class="vr-btn" title="360° Eye-Level VR Preview with Teleport">🌐 VR 360°</button>
+      <button id="btnVRStereo" class="vr-btn" title="Side-by-Side Cardboard Stereo VR">🕶️ VR Split</button>
+      <button id="btnWalk" title="First-Person Walkthrough (WASD + Mouse Look)">🚶 Walk FPS</button>
+      <button id="btnTour" title="Guided Auto-Tour Through All Rooms">🎬 Auto Tour</button>
+      <button id="btnPanels" class="active" title="Toggle Side Panels">Panels</button>
+      <button id="btnScreenshot" title="Save PNG Snapshot">📸 PNG</button>
+      <button id="btnExport" class="primary" title="Download 3D GLB Model">⬇ .GLB</button>
+    </div>
+  </div>
+
+  <!-- Left Controls Drawer -->
+  <div id="leftDrawer" class="panel side-drawer">
+    <div>
+      <div class="group-title">Lighting &amp; Atmosphere</div>
+      <div class="pill-row" id="lightingBar">
+        <button data-light="day" class="active">☀️ Day</button>
+        <button data-light="sunset">🌅 Sunset</button>
+        <button data-light="night">🌙 Night</button>
+        <button data-light="studio">💡 Studio</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="group-title">Interactive Controls</div>
+      <div class="toggle-grid">
+        <button id="btnCeiling" class="active">Ceiling: On</button>
+        <button id="btnFan" class="active">Fans: On</button>
+        <button id="btnDoors">Doors: Closed</button>
+        <button id="btnLabels">Tags: Off</button>
+        <button id="btnAutoRotate">Orbit: Off</button>
+        <button id="btnReset">Reset View</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="slider-row">
+        <span class="group-title" style="margin:0">Horizontal Cutaway</span>
+        <span id="cutawayVal" style="color:#d49b4b;font-weight:700">Full</span>
+      </div>
+      <input id="cutawaySlider" type="range" min="0.5" max="3.2" step="0.05" value="3.2" />
+    </div>
+
+    <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;font-size:11px;color:#94a3b8;line-height:1.45">
+      <div><strong style="color:#f1f5f9">Source:</strong> SHUBH SANGAM1.skp</div>
+      <div><strong style="color:#f1f5f9">Views:</strong> 11 Camera + FPS + WebXR VR</div>
+    </div>
+  </div>
+
+  <!-- Right Room Inspector Drawer -->
+  <div id="rightDrawer" class="panel side-drawer">
+    <div class="group-title">Room Navigator</div>
+    <div id="roomList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </div>
+
+  <!-- VR Mode Quick Teleport & Exit Bar -->
+  <div id="vrBar" class="panel">
+    <span style="font-size:11px;color:#7dd3fc;font-weight:700;padding:0 4px">VR TELEPORT:</span>
+    <div id="vrTeleportButtons" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+    <button id="btnGyro">🧭 Gyro: Off</button>
+    <button id="btnExitVR" class="active">✕ Exit VR</button>
+  </div>
+
+  <!-- Bottom View Presets Bar -->
+  <div class="panel hud-bottom" id="cameraBar"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

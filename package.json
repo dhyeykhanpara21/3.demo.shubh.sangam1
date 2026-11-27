@@ -1,0 +1,13 @@
+{
+  "name": "shubh-sangam-3d-vr",
+  "version": "1.0.0",
+  "description": "Interactive 3D & WebXR VR Architectural Viewer for SHUBH SANGAM1 Apartment",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "three": "^0.183.2"
+  }
+}
