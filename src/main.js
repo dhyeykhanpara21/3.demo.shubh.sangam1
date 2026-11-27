@@ -152,7 +152,30 @@ function updateActiveRoomHighlight(id) {
   document.querySelectorAll('.room-card').forEach((c) => {
     c.classList.toggle('active', c.dataset.preset === id);
   });
+  const preset = ROOM_PRESETS[id];
+  const mobileLabel = document.getElementById('mobileActiveViewLabel');
+  if (preset && mobileLabel) {
+    mobileLabel.textContent = `Views: ${preset.label}`;
+  }
 }
+
+function setMobileViewsOpen(open) {
+  const bar = document.getElementById('cameraBar');
+  const btn = document.getElementById('btnMobileViews');
+  if (!bar || !btn) return;
+  bar.classList.toggle('mobile-open', open);
+  btn.setAttribute('aria-expanded', String(open));
+}
+
+function setMobileMenuOpen(open) {
+  const actions = document.getElementById('topActions');
+  const btn = document.getElementById('btnMobileMenu');
+  if (!actions || !btn) return;
+  actions.classList.toggle('mobile-open', open);
+  btn.setAttribute('aria-expanded', String(open));
+}
+
+const isMobileViewport = () => window.innerWidth <= 920;
 
 function applyPreset(name, { snap = false } = {}) {
   const p = ROOM_PRESETS[name];
@@ -218,6 +241,7 @@ function buildUILists() {
       autoTour = false;
       document.getElementById('btnTour').classList.remove('active');
       applyPreset(p.id);
+      if (isMobileViewport()) setMobileViewsOpen(false);
     });
     cameraBar.appendChild(btn);
 
@@ -346,8 +370,24 @@ gltfLoader.load(
   }
 );
 
+// Mobile Arrow Toggle Handlers
+document.getElementById('btnMobileMenu').addEventListener('click', () => {
+  const actions = document.getElementById('topActions');
+  const next = !actions.classList.contains('mobile-open');
+  setMobileMenuOpen(next);
+  if (next) setMobileViewsOpen(false);
+});
+
+document.getElementById('btnMobileViews').addEventListener('click', () => {
+  const bar = document.getElementById('cameraBar');
+  const next = !bar.classList.contains('mobile-open');
+  setMobileViewsOpen(next);
+  if (next) setMobileMenuOpen(false);
+});
+
 // Top & Drawer Button Handlers
 document.getElementById('btnWebXR').addEventListener('click', async () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
   const res = await vrManager.toggleWebXR();
   if (!res.ok) {
     showToast(res.reason, 4000);
@@ -356,6 +396,7 @@ document.getElementById('btnWebXR').addEventListener('click', async () => {
 });
 
 document.getElementById('btnVR360').addEventListener('click', () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
   if (vrManager.vrMode === 'vr360') {
     vrManager.exitPreviewMode();
   } else {
@@ -364,6 +405,7 @@ document.getElementById('btnVR360').addEventListener('click', () => {
 });
 
 document.getElementById('btnVRStereo').addEventListener('click', () => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
   if (vrManager.vrMode === 'vrStereo') {
     vrManager.exitPreviewMode();
   } else {
@@ -394,6 +436,7 @@ document.getElementById('btnGyro').addEventListener('click', async (e) => {
 });
 
 document.getElementById('btnWalk').addEventListener('click', (e) => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
   if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
   autoTour = false;
   document.getElementById('btnTour').classList.remove('active');
@@ -422,6 +465,7 @@ document.getElementById('btnWalk').addEventListener('click', (e) => {
 });
 
 document.getElementById('btnTour').addEventListener('click', (e) => {
+  if (isMobileViewport()) setMobileMenuOpen(false);
   if (vrManager.vrMode !== 'none') vrManager.exitPreviewMode();
   autoTour = !autoTour;
   e.target.classList.toggle('active', autoTour);
@@ -433,11 +477,34 @@ document.getElementById('btnTour').addEventListener('click', (e) => {
   }
 });
 
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (!isMobileViewport()) return;
+  setMobileMenuOpen(false);
+  setMobileViewsOpen(false);
+});
+
+if (isMobileViewport()) {
+  document.getElementById('btnPanels').classList.remove('active');
+}
+
 document.getElementById('btnPanels').addEventListener('click', (e) => {
+  const leftDrawer = document.getElementById('leftDrawer');
+  const rightDrawer = document.getElementById('rightDrawer');
+  if (isMobileViewport()) {
+    const show = !leftDrawer.classList.contains('mobile-visible');
+    e.target.classList.toggle('active', show);
+    leftDrawer.classList.toggle('mobile-visible', show);
+    leftDrawer.classList.toggle('collapsed', !show);
+    if (show) {
+      setMobileMenuOpen(false);
+      setMobileViewsOpen(false);
+    }
+    return;
+  }
   const show = !e.target.classList.contains('active');
   e.target.classList.toggle('active', show);
-  document.getElementById('leftDrawer').classList.toggle('collapsed', !show);
-  document.getElementById('rightDrawer').classList.toggle('collapsed', !show);
+  leftDrawer.classList.toggle('collapsed', !show);
+  rightDrawer.classList.toggle('collapsed', !show);
 });
 
 document.getElementById('btnScreenshot').addEventListener('click', () => {

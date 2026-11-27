@@ -49,7 +49,7 @@
 
     .hud-top {
       position: fixed;
-      top: 14px;
+      top: max(12px, env(safe-area-inset-top));
       left: 14px;
       right: 14px;
       display: flex;
@@ -76,6 +76,39 @@
     }
     .title-card h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.01em; }
     .title-card p { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+    .actions-wrap {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .mobile-toggle-btn {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 12px;
+      background: rgba(15, 20, 29, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .mobile-toggle-btn .arrow {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      font-size: 11px;
+      color: #d49b4b;
+    }
+    .mobile-toggle-btn[aria-expanded="true"] .arrow {
+      transform: rotate(180deg);
+    }
 
     .actions {
       display: flex;
@@ -176,23 +209,33 @@
     .room-card-name { font-size: 12px; font-weight: 600; color: #f8fafc; }
     .room-card-sub { font-size: 10px; color: #94a3b8; margin-top: 1px; }
 
-    .hud-bottom {
+    .hud-bottom-wrap {
       position: fixed;
-      bottom: 14px;
+      bottom: max(12px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: 96vw;
+      pointer-events: none;
+    }
+
+    .hud-bottom-wrap > * { pointer-events: auto; }
+
+    .hud-bottom {
       display: flex;
       flex-wrap: wrap;
       gap: 5px;
-      z-index: 15;
-      max-width: 96vw;
       justify-content: center;
       padding: 8px 10px;
     }
 
     #vrBar {
       position: fixed;
-      bottom: 72px;
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 54px);
       left: 50%;
       transform: translateX(-50%);
       z-index: 20;
@@ -225,8 +268,78 @@
     #toast.visible { opacity: 1; }
 
     @media (max-width: 920px) {
-      .side-drawer { display: none; }
+      .hud-top {
+        left: 10px;
+        right: 10px;
+        gap: 8px;
+      }
+      .title-card { padding: 7px 10px; gap: 9px; border-radius: 12px; }
+      .logo-badge { width: 28px; height: 28px; font-size: 11px; border-radius: 8px; }
+      .title-card h1 { font-size: 12px; }
       .title-card p { display: none; }
+
+      .mobile-toggle-btn { display: inline-flex; }
+
+      /* Top actions panel: hidden on mobile until arrow button is tapped */
+      .actions {
+        display: none;
+        width: min(290px, 86vw);
+        max-height: 46vh;
+        overflow-y: auto;
+        justify-content: flex-start;
+        padding: 10px;
+      }
+      .actions.mobile-open {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .actions.mobile-open button {
+        text-align: center;
+        padding: 8px 6px;
+      }
+
+      /* Side drawers on mobile: hidden by default, shown cleanly when Panels is toggled */
+      .side-drawer {
+        top: auto;
+        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
+        left: 10px !important;
+        right: 10px !important;
+        width: auto;
+        max-height: 44vh;
+        display: none;
+      }
+      .side-drawer.mobile-visible:not(.collapsed) {
+        display: flex;
+      }
+      #rightDrawer.mobile-visible:not(.collapsed) {
+        display: none;
+      }
+
+      /* Bottom Views bar: collapsed into compact pill with arrow on mobile */
+      .hud-bottom-wrap {
+        width: calc(100vw - 20px);
+        max-width: 440px;
+      }
+      .hud-bottom {
+        display: none;
+        width: 100%;
+        max-height: 42vh;
+        overflow-y: auto;
+      }
+      .hud-bottom.mobile-open {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 10px;
+      }
+      .hud-bottom.mobile-open button {
+        width: 100%;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 8px 9px;
+      }
     }
   </style>
   <script type="importmap">
@@ -262,15 +375,21 @@
       </div>
     </div>
 
-    <div class="panel actions">
-      <button id="btnWebXR" class="vr-btn" title="Launch WebXR VR Headset Session">🥽 Enter VR</button>
-      <button id="btnVR360" class="vr-btn" title="360° Eye-Level VR Preview with Teleport">🌐 VR 360°</button>
-      <button id="btnVRStereo" class="vr-btn" title="Side-by-Side Cardboard Stereo VR">🕶️ VR Split</button>
-      <button id="btnWalk" title="First-Person Walkthrough (WASD + Mouse Look)">🚶 Walk FPS</button>
-      <button id="btnTour" title="Guided Auto-Tour Through All Rooms">🎬 Auto Tour</button>
-      <button id="btnPanels" class="active" title="Toggle Side Panels">Panels</button>
-      <button id="btnScreenshot" title="Save PNG Snapshot">📸 PNG</button>
-      <button id="btnExport" class="primary" title="Download 3D GLB Model">⬇ .GLB</button>
+    <div class="actions-wrap">
+      <button id="btnMobileMenu" class="mobile-toggle-btn" aria-expanded="false" title="Show VR &amp; Tools">
+        <span>VR &amp; Tools</span>
+        <span class="arrow">▼</span>
+      </button>
+      <div id="topActions" class="panel actions">
+        <button id="btnWebXR" class="vr-btn" title="Launch WebXR VR Headset Session">🥽 Enter VR</button>
+        <button id="btnVR360" class="vr-btn" title="360° Eye-Level VR Preview with Teleport">🌐 VR 360°</button>
+        <button id="btnVRStereo" class="vr-btn" title="Side-by-Side Cardboard Stereo VR">🕶️ VR Split</button>
+        <button id="btnWalk" title="First-Person Walkthrough (WASD + Mouse Look)">🚶 Walk FPS</button>
+        <button id="btnTour" title="Guided Auto-Tour Through All Rooms">🎬 Auto Tour</button>
+        <button id="btnPanels" class="active" title="Toggle Side Panels">Panels</button>
+        <button id="btnScreenshot" title="Save PNG Snapshot">📸 PNG</button>
+        <button id="btnExport" class="primary" title="Download 3D GLB Model">⬇ .GLB</button>
+      </div>
     </div>
   </div>
 
@@ -327,7 +446,13 @@
   </div>
 
   <!-- Bottom View Presets Bar -->
-  <div class="panel hud-bottom" id="cameraBar"></div>
+  <div class="hud-bottom-wrap">
+    <div class="panel hud-bottom" id="cameraBar"></div>
+    <button id="btnMobileViews" class="mobile-toggle-btn" aria-expanded="false" title="Show All Camera Views">
+      <span id="mobileActiveViewLabel">Views: 1. Living &amp; Pooja</span>
+      <span class="arrow">▲</span>
+    </button>
+  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>
