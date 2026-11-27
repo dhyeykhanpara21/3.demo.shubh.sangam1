@@ -27,7 +27,7 @@ renderer.localClippingEnabled = true;
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.65;
+scene.environmentIntensity = 0.42;
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.06, 100);
 const cameraRig = new THREE.Group();
@@ -55,6 +55,40 @@ const CEILING_NODE_NAMES = new Set([
   'Component_13835498'
 ]);
 const DOOR_NODE_NAMES = new Set(['DOOR', 'T DOOR']);
+const POSTER_NODE_NAMES = new Set([
+  'Component_10746641',
+  'Component_1340095',
+  'Component_12139330',
+  'Component_11845731'
+]);
+
+/**
+ * Corrects inverted UV coordinates on wall posters (vertical flip) and TV screens (180° rotation)
+ * so all artwork and screens appear upright and unmirrored.
+ */
+function flipGeometryUVs(geometry, flipU, flipV) {
+  const uv = geometry?.attributes?.uv;
+  if (!uv) return;
+  let minU = Infinity;
+  let maxU = -Infinity;
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i);
+    const v = uv.getY(i);
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+  const sumU = minU + maxU;
+  const sumV = minV + maxV;
+  for (let i = 0; i < uv.count; i++) {
+    if (flipU) uv.setX(i, sumU - uv.getX(i));
+    if (flipV) uv.setY(i, sumV - uv.getY(i));
+  }
+  uv.needsUpdate = true;
+}
 
 const interactive = {
   modelRoot: null,
@@ -305,15 +339,19 @@ gltfLoader.load(
     interactive.modelRoot = modelRoot;
     scene.add(modelRoot);
     modelRoot.updateMatrixWorld(true);
+    lighting.registerModelMaterials(modelRoot);
 
     const fans = [];
     const doors = [];
+    const fixedPosterGeometries = new Set();
 
     modelRoot.traverse((obj) => {
       if (obj.isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        let hasTVMat = false;
+        let hasMap = false;
         for (const mat of mats) {
           if (!mat) continue;
           mat.clippingPlanes = [cutawayPlane];
@@ -321,6 +359,13 @@ gltfLoader.load(
           if (mat.transparent) {
             obj.castShadow = false;
           }
+          if (mat.name === 'TVScreen') hasTVMat = true;
+          if (mat.map) hasMap = true;
+        }
+        const isPosterNode = POSTER_NODE_NAMES.has(obj.name) || POSTER_NODE_NAMES.has(obj.parent?.name);
+        if (hasMap && (hasTVMat || isPosterNode) && obj.geometry && !fixedPosterGeometries.has(obj.geometry)) {
+          fixedPosterGeometries.add(obj.geometry);
+          flipGeometryUVs(obj.geometry, hasTVMat, true);
         }
       }
       if (CEILING_NODE_NAMES.has(obj.name)) {
