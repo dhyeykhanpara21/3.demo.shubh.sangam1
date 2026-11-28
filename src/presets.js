@@ -4,10 +4,10 @@ export const BUILDING_PRESETS = {
     mode: 'building',
     label: 'B1. Tower Hero',
     shortName: 'Tower Hero',
-    subtitle: 'SHUBH SANGAM - 2 Full Exterior',
+    subtitle: 'SHUBH SANGAM - 2 Tower & Gate',
     icon: '🏢',
-    pos: [27.0, 14.5, 42.0],
-    target: [0.4, 12.5, 0.5],
+    pos: [40.0, 20.0, 34.0],
+    target: [2.0, 11.0, -2.0],
     fov: 46
   },
   buildingGate: {
@@ -17,38 +17,38 @@ export const BUILDING_PRESETS = {
     shortName: 'Entrance Arch',
     subtitle: 'SHUBH SANGAM - 2 Main Gate',
     icon: '⛩️',
-    pos: [17.6, 3.8, 29.0],
-    target: [-2.0, 4.4, 6.0],
-    fov: 56
+    pos: [31.5, 3.8, -4.5],
+    target: [14.0, 4.2, -14.5],
+    fov: 52
   },
   buildingAerial: {
     id: 'buildingAerial',
     mode: 'building',
     label: 'B3. Aerial View',
     shortName: 'Aerial View',
-    subtitle: 'Elevated 3/4 site perspective',
+    subtitle: 'Triangular Plot, Roads & Blocks',
     icon: '🛰️',
-    pos: [34.0, 34.0, 35.0],
-    target: [0.4, 10.5, 0.0],
-    fov: 45
+    pos: [85.0, 62.0, 95.0],
+    target: [0.0, 6.0, -5.0],
+    fov: 46
   },
   buildingSide: {
     id: 'buildingSide',
     mode: 'building',
     label: 'B4. Side Elevation',
     shortName: 'Tower Elevation',
-    subtitle: 'Architectural facade profile',
+    subtitle: 'Front-left corner perspective',
     icon: '🏛️',
-    pos: [-36.0, 14.5, 19.0],
-    target: [0.4, 12.5, 0.0],
+    pos: [-38.0, 16.0, 44.0],
+    target: [0.0, 11.0, 0.0],
     fov: 46
   }
 };
 
 export const BUILDING_FOCUS_FLOOR = {
-  hotspotWorld: [8.5, 16.4, 15.8],
-  zoomPos: [10.0, 16.9, 22.5],
-  zoomTarget: [1.0, 16.0, 4.5],
+  hotspotWorld: [8.5, 16.4, 14.5],
+  zoomPos: [14.0, 16.8, 22.0],
+  zoomTarget: [2.0, 16.0, 2.0],
   floorBandY: 16.2
 };
 

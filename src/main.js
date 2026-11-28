@@ -35,7 +35,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.42;
 
-const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 260);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 650);
 const cameraRig = new THREE.Group();
 cameraRig.name = 'CameraRig';
 cameraRig.add(camera);
@@ -44,7 +44,7 @@ scene.add(cameraRig);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
-controls.maxDistance = 140;
+controls.maxDistance = 320;
 controls.minDistance = 0.35;
 
 const lighting = createLightingRig(scene, renderer);
@@ -102,26 +102,8 @@ const interactive = {
   doorPivots: []
 };
 
-// Highlight band on Floor 6 of the tower (for the video-style floor callout)
+// Subtle floor indicator group (kept clean without protruding edges)
 const floorHighlightGroup = new THREE.Group();
-const bandGeo = new THREE.BoxGeometry(28.4, 2.7, 39.6);
-const bandMat = new THREE.MeshBasicMaterial({
-  color: 0xf59e0b,
-  transparent: true,
-  opacity: 0.16,
-  depthWrite: false
-});
-const bandMesh = new THREE.Mesh(bandGeo, bandMat);
-bandMesh.position.set(0.4, BUILDING_FOCUS_FLOOR.floorBandY, -0.15);
-floorHighlightGroup.add(bandMesh);
-
-const bandEdges = new THREE.EdgesGeometry(bandGeo);
-const bandLine = new THREE.LineSegments(
-  bandEdges,
-  new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72 })
-);
-bandLine.position.copy(bandMesh.position);
-floorHighlightGroup.add(bandLine);
 scene.add(floorHighlightGroup);
 
 // State
@@ -205,7 +187,7 @@ function setActiveSceneMode(mode) {
   roomLabels.visible = !isBldg && labelsShown;
   lighting.setSceneScale(mode);
 
-  controls.maxDistance = isBldg ? 140 : 36;
+  controls.maxDistance = isBldg ? 320 : 36;
   controls.minDistance = isBldg ? 4.0 : 0.35;
 
   document.getElementById('btnModeBuilding').classList.toggle('active', isBldg);
@@ -588,19 +570,8 @@ let roomLoadedBytes = 0;
 let roomTotalBytes = 10505000;
 let modelsReady = 0;
 
-function updateCombinedProgress() {
-  const loaded = bldgLoadedBytes + roomLoadedBytes;
-  const total = bldgTotalBytes + roomTotalBytes;
-  const pct = Math.min(100, Math.round((loaded / total) * 100));
-  loaderBar.style.width = `${pct}%`;
-  loaderPct.textContent = `${pct}%`;
-}
-
-function checkLoadingComplete() {
-  modelsReady++;
-  if (modelsReady >= 2) {
-    loadingOverlay.classList.add('hidden');
-  }
+function markPrimaryReady() {
+  loadingOverlay.classList.add('hidden');
 }
 
 // 1. Load SHUBH SANGAM - 2 Building Exterior
@@ -615,23 +586,33 @@ gltfLoader.load(
         obj.receiveShadow = true;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
-          if (m && m.transparent) obj.castShadow = false;
+          if (!m) continue;
+          if (m.opacity < 0.98) {
+            m.transparent = true;
+            m.depthWrite = false;
+            m.side = THREE.DoubleSide;
+          }
+          if (m.transparent) obj.castShadow = false;
         }
       }
     });
     cacheGroupMaterials(bldgRoot, interactive.buildingMaterials);
     bldgRoot.visible = activeMode === 'building';
     scene.add(bldgRoot);
-    checkLoadingComplete();
+    if (activeMode === 'building') markPrimaryReady();
   },
   (xhr) => {
     bldgLoadedBytes = xhr.loaded;
     if (xhr.total > 0) bldgTotalBytes = xhr.total;
-    updateCombinedProgress();
+    if (activeMode === 'building') {
+      const pct = Math.min(100, Math.round((bldgLoadedBytes / bldgTotalBytes) * 100));
+      loaderBar.style.width = `${pct}%`;
+      loaderPct.textContent = `${pct}%`;
+    }
   },
   (err) => {
     console.error('Failed to load building_model.glb:', err);
-    checkLoadingComplete();
+    if (activeMode === 'building') markPrimaryReady();
   }
 );
 
@@ -707,16 +688,20 @@ gltfLoader.load(
     }
 
     setCeilingVisibility(ceilingShown);
-    checkLoadingComplete();
+    if (activeMode === 'apartment') markPrimaryReady();
   },
   (xhr) => {
     roomLoadedBytes = xhr.loaded;
     if (xhr.total > 0) roomTotalBytes = xhr.total;
-    updateCombinedProgress();
+    if (activeMode === 'apartment') {
+      const pct = Math.min(100, Math.round((roomLoadedBytes / roomTotalBytes) * 100));
+      loaderBar.style.width = `${pct}%`;
+      loaderPct.textContent = `${pct}%`;
+    }
   },
   (err) => {
     console.error('Failed to load room_model.glb:', err);
-    checkLoadingComplete();
+    if (activeMode === 'apartment') markPrimaryReady();
   }
 );
 
@@ -1021,9 +1006,6 @@ function updateBuildingCallout(elapsedSec) {
     calloutEl.classList.remove('visible');
     return;
   }
-
-  // Gentle pulse on the 6th floor highlight band
-  bandMat.opacity = 0.12 + 0.08 * Math.sin(elapsedSec * 2.5);
 
   projVec.copy(hotspotVec).project(camera);
   if (projVec.z > 1 || projVec.z < -1) {

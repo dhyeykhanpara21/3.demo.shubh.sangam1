@@ -111,10 +111,11 @@
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
       align-items: center;
-      max-width: 820px;
+      max-width: 880px;
       justify-content: flex-end;
+      padding: 8px 11px;
     }
 
     button {
@@ -122,7 +123,7 @@
       background: rgba(255, 255, 255, 0.07);
       color: #f1f5f9;
       border-radius: 8px;
-      padding: 6px 11px;
+      padding: 6px 9px;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
@@ -154,8 +155,8 @@
     }
     .side-drawer::-webkit-scrollbar { width: 5px; }
     .side-drawer::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
-    #leftDrawer { left: 14px; }
-    #rightDrawer { right: 14px; }
+    #leftDrawer { left: 14px; top: 84px; }
+    #rightDrawer { right: 14px; top: 102px; max-height: calc(100vh - 188px); }
     .side-drawer.collapsed { opacity: 0; pointer-events: none; transform: translateY(-8px); }
 
     .group-title {
