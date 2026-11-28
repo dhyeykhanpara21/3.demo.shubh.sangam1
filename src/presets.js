@@ -17,9 +17,9 @@ export const BUILDING_PRESETS = {
     shortName: 'Entrance Arch',
     subtitle: 'SHUBH SANGAM - 2 Main Gate',
     icon: '⛩️',
-    pos: [31.5, 3.8, -4.5],
-    target: [14.0, 4.2, -14.5],
-    fov: 52
+    pos: [24.2, 3.3, -6.8],
+    target: [15.5, 4.1, -14.2],
+    fov: 58
   },
   buildingAerial: {
     id: 'buildingAerial',
